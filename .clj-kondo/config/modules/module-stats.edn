@@ -1,12 +1,12 @@
-{:api-any-namespaces 80
- :largest-api 31
- :largest-ns-scc 500
- :largest-scc-modules 103
- :largest-scc-namespaces 1340
- :max-file-deftests 17892
- :max-file-test-namespaces 1423
- :module-count 202
+{:api-any-namespaces 76
+ :largest-api 32
+ :largest-ns-scc 384
+ :largest-scc-modules 95
+ :largest-scc-namespaces 1122
+ :max-file-deftests 17538
+ :max-file-test-namespaces 1388
+ :module-count 199
  :module-exports 67
  :ns-prefix-overrides 77
  :parent-team-mismatches 26
- :total-api 570}
+ :total-api 561}
