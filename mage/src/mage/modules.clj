@@ -430,7 +430,8 @@
 
 (defn driver-deps-affected?
   "Returns true if any of `trigger-modules` are affected by the changed modules.
-   1-arity and 2-arity use [[default-modules-which-trigger-drivers]] for backwards compatibility."
+   1-arity and 2-arity trigger on the union of [[default-modules-which-trigger-drivers]] and
+   [[modules-triggering-cloud-drivers]]."
   ([modules]
    (driver-deps-affected? (dependencies) modules))
   ([deps modules]

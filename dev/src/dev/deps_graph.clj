@@ -1059,9 +1059,17 @@
      (kondo-config-diff (dependencies prefix->mod))))
 
   ([deps]
-   (let [kondo-config (kondo-config)]
+   (let [kondo-config  (kondo-config)
+         ;; keys a human owns; `generate-config` only emits :api and :uses, so leaving any of these in
+         ;; would diff them as extraneous and suggest deleting them.
+         human-owned   [:team
+                        :friends
+                        :model-imports
+                        :model-exports
+                        :module-exports
+                        :ns-prefix]]
      (-> (ddiff/diff
-          (update-vals kondo-config #(dissoc % :team :friends :model-imports :model-exports :ns-prefix))
+          (update-vals kondo-config #(apply dissoc % human-owned))
           (generate-config deps kondo-config))
          ddiff/minimize
          kondo-config-diff-ignore-any
