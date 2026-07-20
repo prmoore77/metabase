@@ -336,7 +336,10 @@
   (let [segments (str/split (name module) #"\.")]
     (if (= (namespace module) "enterprise")
       (if (contains? modules-config (symbol (first segments)))
-        (conj segments "enterprise")
+        ;; nest under the OSS root with "enterprise" as the next segment, so a dotted child like
+        ;; enterprise/transforms.python lands at transforms -> enterprise -> python rather than
+        ;; transforms.python.enterprise.
+        (into [(first segments) "enterprise"] (rest segments))
         (into [(str "enterprise/" (first segments))] (rest segments)))
       segments)))
 

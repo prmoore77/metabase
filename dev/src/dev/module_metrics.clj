@@ -86,11 +86,11 @@
       (nth sorted-values idx))))
 
 (defn- top-level-module?
-  "True if `m` is a top-level module — no namespace part (rules out `enterprise/x`) and no dot in its
-  name (rules out nested children like `lib.schema`). Matches the hook's `top-level-oss-module?`."
-  [m]
-  (and (nil? (namespace m))
-       (not (str/includes? (name m) "."))))
+  "True if `m` has no parent module. A dotted child (`lib.schema`) and an `enterprise/x` whose OSS `x`
+  is declared both have parents; a standalone `enterprise/x` (no OSS counterpart) is top-level. Uses
+  the same `module-parent` resolution as the ratchet count, so the two agree."
+  [declared-modules m]
+  (nil? (deps-graph/module-parent declared-modules m)))
 
 (defn- file-loc
   "Line count of source `filename`, or 0 if it can't be read (e.g. synthetic filenames in tests)."
@@ -171,7 +171,8 @@
   [deps config {:keys [modules direct-deps-graph module->paths transitive-deps-graph
                        direct-dependents-graph transitive-dependents module->nses module->sources
                        module->relevant-test-files sccs module->scc]}]
-  (let [largest-cycle (largest-cyclic-component direct-deps-graph sccs)]
+  (let [largest-cycle    (largest-cyclic-component direct-deps-graph sccs)
+        declared-modules (set (keys config))]
     (into []
           (map (fn [module]
                  (let [direct-deps               (get direct-deps-graph module)
@@ -204,7 +205,7 @@
                        reachable-namespace-count (reduce + 0 (map #(count (get module->nses %)) transitive-deps))]
                    (ordered-map/ordered-map
                     :module module
-                    :top-level? (top-level-module? module)
+                    :top-level? (top-level-module? declared-modules module)
                     :dependencies
                     (ordered-map/ordered-map
                      :direct-count (count direct-deps)

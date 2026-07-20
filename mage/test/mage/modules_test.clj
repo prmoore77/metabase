@@ -480,6 +480,7 @@
                  transforms.python    {:ns-prefix "metabase.transforms-python"}
                  enterprise-tools     {}
                  enterprise/transforms {}
+                 enterprise/transforms.python {:ns-prefix "metabase-enterprise.transforms-python"}
                  enterprise/billing   {}}
         tree   (#'mage.modules/module-display-tree config)
         lines  (binding [mage.color/*disable-colors* true]
@@ -496,6 +497,7 @@
               "-- transforms.base.deep"
               "- transforms.python *"
               "- transforms.enterprise"
+              "-- transforms.enterprise.python *"
               "enterprise/billing"]
              lines)))))
 

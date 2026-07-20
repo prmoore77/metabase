@@ -181,6 +181,22 @@
            (get-in metrics [:size :namespaces-per-module])))
     (is (= 0.0 (get-in metrics [:blast-radius :mean-test-files-per-source-file])))))
 
+(deftest ^:parallel top-level-classification-test
+  (testing "top-level? follows module-parent: dotted children and OSS-parented enterprise modules are
+            nested, but a standalone enterprise module (no OSS counterpart) is top-level"
+    (let [deps   [{:namespace 'metabase.base.core       :filename "src/metabase/base/core.clj"          :module 'base :deps []}
+                  {:namespace 'metabase.base.child.core :filename "src/metabase/base/child/core.clj"    :module 'base.child :deps []}
+                  {:namespace 'metabase-enterprise.base.core :filename "enterprise/backend/src/metabase_enterprise/base/core.clj" :module 'enterprise/base :deps []}
+                  {:namespace 'metabase-enterprise.lonely.core :filename "enterprise/backend/src/metabase_enterprise/lonely/core.clj" :module 'enterprise/lonely :deps []}]
+          config {'base            {:api #{'metabase.base.core} :module-exports #{'base.child}}
+                  'base.child      {:api #{'metabase.base.child.core}}
+                  'enterprise/base {:api #{'metabase-enterprise.base.core}}
+                  'enterprise/lonely {:api #{'metabase-enterprise.lonely.core}}}
+          by-mod (into {} (map (juxt :module :top-level?)) (module-metrics/metrics deps config))]
+      (is (= {'base true, 'base.child false, 'enterprise/base false, 'enterprise/lonely true}
+             by-mod))
+      (is (= 2 (:top-level-module-count (:graph (module-metrics/repo-metrics deps config))))))))
+
 (deftest ^:parallel csv-test
   (mt/with-dynamic-fn-redefs [dev.deps-graph/source-filenames->relevant-test-filenames
                               (fn [_deps _config _prefix->mod source-filenames]

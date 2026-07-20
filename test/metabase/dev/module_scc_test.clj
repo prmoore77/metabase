@@ -50,7 +50,12 @@
       (is (every? (fn [[scc-id successors]] (not (contains? successors scc-id))) graph)))
     (testing "condensed edges follow the original cross-SCC edges"
       (is (contains? (get graph (node->scc 'c)) (node->scc 'd)))
-      (is (contains? (get graph (node->scc 'e)) (node->scc 'a))))))
+      (is (contains? (get graph (node->scc 'e)) (node->scc 'a))))
+    (testing "every SCC id — including sinks and isolated components — is a node in the condensed graph"
+      (is (= (set (vals node->scc)) (set (keys graph))))
+      ;; `d` is a sink (no outgoing cross-SCC edges); it must still appear with an empty successor set
+      (is (contains? graph (node->scc 'd)))
+      (is (= #{} (get graph (node->scc 'd)))))))
 
 (deftest ^:parallel upstream-cut-impacts-test
   (testing "severing the cycle member's only back-edge dissolves the SCC"

@@ -40,15 +40,17 @@
                         (for [[i component] (map-indexed vector sccs)
                               node          component]
                           [node i]))
+        ;; seed every SCC id with an empty edge set so sink and isolated components appear in the DAG,
+        ;; not just the ones with outgoing cross-component edges.
         cgraph    (reduce-kv (fn [acc v ws]
                                (let [sv (node->scc v)]
                                  (reduce (fn [acc w]
                                            (let [sw (node->scc w)]
                                              (cond-> acc
-                                               (not= sv sw) (update sv (fnil conj #{}) sw))))
+                                               (not= sv sw) (update sv conj sw))))
                                          acc
                                          ws)))
-                             {}
+                             (into {} (map-indexed (fn [i _] [i #{}]) sccs))
                              graph)]
     {:node->scc node->scc
      :graph     cgraph}))
