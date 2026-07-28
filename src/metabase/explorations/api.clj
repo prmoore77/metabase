@@ -8,6 +8,7 @@
    [metabase.api.routes.common :refer [+auth]]
    [metabase.app-db.core :as mdb]
    [metabase.collections.models.collection :as collection]
+   [metabase.documents.core :as documents]
    [metabase.events.core :as events]
    [metabase.explorations.blocks :as explorations.blocks]
    [metabase.explorations.core :as explorations]
@@ -51,6 +52,49 @@
       (if new-coll
         (api/write-check :model/Collection new-coll)
         (api/write-check collection/root-collection)))))
+
+(def ^:private summary-document-name
+  "Name for the auto-created Summary document on each exploration."
+  "Summary")
+
+(defn- cascade-collection-id-to-documents!
+  "Propagate an Exploration's new `collection_id` to its Summary document.
+  Mirrors the dashboard-question cascade in `dashboards_rest/api.clj`."
+  [exploration-id new-coll-id]
+  (t2/update! :model/Document
+              :exploration_id exploration-id
+              {:collection_id new-coll-id}))
+
+(defn- cascade-archived-to-documents!
+  "Propagate an Exploration's archive flip to its Summary document.
+  Mirrors `dashboards_rest/api.clj` (parent-archive cascade for dashboard questions):
+  on archive, flip every doc that wasn't already archived directly; on unarchive,
+  flip every doc that was cascade-archived. Docs with `archived_directly=true`
+  (user-archived) are never touched."
+  [exploration-id new-archived?]
+  (if new-archived?
+    (t2/update! :model/Document
+                :exploration_id exploration-id
+                :archived       false
+                {:archived true :archived_directly false})
+    (t2/update! :model/Document
+                :exploration_id      exploration-id
+                :archived            true
+                :archived_directly   false
+                {:archived false})))
+
+(defn- insert-summary-document!
+  "Insert the auto-created Summary document for a newly created exploration. Explore-further
+  must not call this — there is one Summary per exploration."
+  [exploration-id coll-id]
+  (t2/insert! :model/Document
+              {:name            summary-document-name
+               :document        {:type "doc" :content []}
+               :content_type    documents/prose-mirror-content-type
+               :creator_id      api/*current-user-id*
+               :collection_id   coll-id
+               :exploration_id  exploration-id
+               :is_placeholder  true}))
 
 (defn- exploration-query-dim-label
   "Display label for a dimension inside an ExplorationQuery `name`. When `ambiguous?` and the dim
@@ -197,7 +241,7 @@
 
 (defn- hydrate-exploration [exploration]
   (-> exploration
-      (t2/hydrate :creator :can_write :collection
+      (t2/hydrate :creator :can_write :collection :document
                   [:threads :queries :timelines])
       (update :threads
               #(some->> % (mapv attach-thread-status) gate-threads-derived-data))))
@@ -401,6 +445,19 @@
               [:dimension_name {:optional true} [:maybe :string]]]]]]
    [:pages           [:sequential ::ExplorationPageNode]]])
 
+(mr/def ::ExplorationDocument
+  "Schema for the Summary document attached to an exploration."
+  [:map
+   [:id               ms/PositiveInt]
+   [:name             :string]
+   [:exploration_id   ms/PositiveInt]
+   [:creator_id       ms/PositiveInt]
+   [:content_type     :string]
+   [:is_placeholder   :boolean]
+   [:created_at       ms/TemporalInstant]
+   [:updated_at       ms/TemporalInstant]
+   [:archived         {:optional true} :boolean]])
+
 (mr/def ::HydratedThread
   "Schema for an Exploration thread with hydrated selections and queries."
   [:map
@@ -446,6 +503,7 @@
    [:creator       {:optional true} [:maybe :map]]
    [:collection_id {:optional true} [:maybe ms/PositiveInt]]
    [:archived      {:optional true} :boolean]
+   [:document      {:optional true} [:maybe ::ExplorationDocument]]
    [:threads       {:optional true} [:maybe [:sequential ::HydratedThread]]]
    [:created_at    {:optional true} [:maybe :any]]
    [:updated_at    {:optional true} [:maybe :any]]])
@@ -579,9 +637,10 @@
 
 (api.macros/defendpoint :post "/" :- ::HydratedExploration
   "Create a new exploration with a single thread, persist the user's selected metrics, dimensions,
-  and timelines, and stamp the thread as started. Actual planning is async; this endpoint returns
-  immediately with an empty queries list. Clients should poll `GET /:id` until the queries appear
-  and reach a terminal status.
+  and timelines, and stamp the thread as started. Also auto-creates a placeholder Summary
+  document in the same collection. Actual planning is async; this endpoint returns immediately
+  with an empty queries list. Clients should poll `GET /:id` until the queries appear and reach
+  a terminal status.
 
   Accepts the per-area `:blocks` payload (one entry per Research-plan block), persisted
   verbatim, plus a thread-scoped `:timeline_ids`."
@@ -616,6 +675,7 @@
                 tid         (:id thread)]
             (insert-blocks! tid blocks)
             (insert-thread-timelines! tid timeline_ids)
+            (insert-summary-document! (:id exploration) collection_id)
             (explorations.queues/start-thread! tid)
             (t2/select-one :model/Exploration :id (:id exploration))))]
     ;; Published after the transaction commits (matching PUT) so listeners can never observe an
@@ -715,10 +775,12 @@
 
 (defn- my-explorations-honeysql
   "HoneySQL for the explorations `user-id` created or edited, ordered by that user's most-recent
-  touch (descending). \"Touch\" is the union of two streams, all attributed to the user:
+  touch (descending). \"Touch\" is the union of three streams, all attributed to the user:
 
     1. the user's `Exploration` revisions (metadata / structure edits),
-    2. `exploration.created_at` for explorations the user created — creation is a touch, and
+    2. the user's `Document` revisions for the exploration's Summary document
+       (mapped back via `document.exploration_id`),
+    3. `exploration.created_at` for explorations the user created — creation is a touch, and
        `created_at` stays reliable even after the creation revision ages out of the
        `revision/max-revisions` cap.
 
@@ -737,6 +799,13 @@
                     [{:select [[:model_id :eid] [:timestamp :ts]]
                       :from   [:revision]
                       :where  [:and [:= :model "Exploration"] [:= :user_id user-id]]}
+                     {:select [[:d.exploration_id :eid] [:dr.timestamp :ts]]
+                      :from   [[:revision :dr]]
+                      :join   [[:document :d] [:= :d.id :dr.model_id]]
+                      :where  [:and
+                               [:= :dr.model "Document"]
+                               [:= :dr.user_id user-id]
+                               [:not= :d.exploration_id nil]]}
                      {:select [[:id :eid] [:created_at :ts]]
                       :from   [:exploration]
                       :where  [:= :creator_id user-id]}]}
@@ -760,10 +829,10 @@
 (api.macros/defendpoint :get "/mine" :- ::MineResponse
   "Explorations the current user created or edited, most-recently-touched first, paginated.
 
-  \"Touched\" composes the user's own edits to the exploration and its creation — see
-  [[my-explorations-honeysql]]. Explorations that were moved into a collection the user can no
-  longer read are excluded, as are archived ones. Returns the collection-items envelope:
-  `{:total :limit :offset :data}`."
+  \"Touched\" composes the user's own edits to the exploration, to its Summary document, and its
+  creation — see [[my-explorations-honeysql]]. Explorations that were moved into a collection the
+  user can no longer read are excluded, as are archived ones. Returns the collection-items
+  envelope: `{:total :limit :offset :data}`."
   []
   (let [limit  (request/limit)
         offset (request/offset)
@@ -785,7 +854,10 @@
 
   When `collection_id` changes, the caller must have write perms on the destination collection
   (or the root collection when `collection_id` is nil). Source perms are enforced by
-  `api/write-check` against the exploration itself via `:perms/use-parent-collection-perms`."
+  `api/write-check` against the exploration itself via `:perms/use-parent-collection-perms`.
+  Moving an exploration cascades the new `collection_id` onto its Summary document; flipping
+  `archived` cascades to the same document (skipping any that were directly user-archived,
+  mirroring the dashboard / dashboard-question cascade)."
   [{:keys [id]} :- [:map [:id ms/PositiveInt]]
    _query-params
    updates :- UpdateExploration]
@@ -796,7 +868,11 @@
     (check-destination-collection-perms! existing updates')
     (t2/with-transaction [_]
       (when (seq updates')
-        (t2/update! :model/Exploration id updates')))
+        (t2/update! :model/Exploration id updates')
+        (when (contains? updates' :collection_id)
+          (cascade-collection-id-to-documents! id (:collection_id updates')))
+        (when (contains? updates' :archived)
+          (cascade-archived-to-documents! id (:archived updates')))))
     (let [updated (t2/select-one :model/Exploration :id id)]
       (when (seq updates')
         (events/publish-event! :event/exploration-update
@@ -806,8 +882,8 @@
 (api.macros/defendpoint :delete "/:id" :- :nil
   "Hard-delete an exploration. Soft delete is `PUT /api/exploration/:id {archived: true}`.
 
-  Cascades to every `exploration_thread` and `exploration_query` via the on-delete-cascade
-  FKs configured in the explorations migration."
+  Cascades to every `exploration_thread`, `exploration_query`, and attached Summary `document`
+  via the on-delete-cascade FKs configured in the explorations migration."
   [{:keys [id]} :- [:map [:id ms/PositiveInt]]]
   (let [existing (get-exploration-or-404 id)]
     (api/write-check existing)
