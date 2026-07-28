@@ -1046,6 +1046,82 @@
     (t2/update! :model/ExplorationPage :id [:in page_ids] {:hidden hidden}))
   nil)
 
+(defn- summary-document-or-404
+  "The non-archived Summary document for `exploration-id`, or 404."
+  [exploration-id]
+  (api/check-404 (t2/select-one :model/Document
+                                :exploration_id exploration-id
+                                :archived false)))
+
+(defn- exploration-query-ids-belong-to-exploration?
+  "True when every id in `eq-ids` refers to an `ExplorationQuery` whose thread belongs to
+  `exploration-id`. Duplicate ids in the input still only need one matching row."
+  [exploration-id eq-ids]
+  (let [distinct-ids (distinct eq-ids)]
+    (= (count distinct-ids)
+       (t2/count :model/ExplorationQuery
+                 {:where [:and
+                          [:in :id distinct-ids]
+                          [:in :exploration_thread_id
+                           {:select [:id]
+                            :from   [:exploration_thread]
+                            :where  [:= :exploration_id exploration-id]}]]}))))
+
+(defn- document-summary
+  "Project a Document onto the `::ExplorationDocument` wire shape."
+  [doc-id]
+  (t2/select-one [:model/Document
+                  :id :name :exploration_id :creator_id :content_type
+                  :created_at :updated_at :archived :is_placeholder]
+                 :id doc-id))
+
+(api.macros/defendpoint :post "/:id/summary/append" :- ::ExplorationDocument
+  "Append a static `cardEmbed` representing a *composite chart* — built from one or more
+  `ExplorationQuery` snapshots combined into a single qp-result — to the exploration's
+  Summary document.
+
+  The body `:exploration_query_ids` is the FE-rendered SeriesGroup's full set (one entry
+  for single-query charts; multiple for combined cartesian / heat-map charts). The BE
+  combines those source snapshots (`metabase.explorations.composite/combine`) into one
+  ephemeral `stored_result` and materialises one ephemeral `report_card` referencing it.
+  The cardEmbed node remains single-card.
+
+  - `chart_href` / `exploration_page_id` are written onto the node so the FE can deep-link
+    the embed title back to the source page and share that page's comment stream.
+  - `display` / `visualization_settings` are required FE-computed render settings (from
+    `buildSeries` / `getDisplay`); the BE bakes them onto the ephemeral card.
+
+  All source EQs must belong to a thread of this exploration. When the Summary is still a
+  placeholder, its body is replaced with just this embed and `is_placeholder` is cleared;
+  otherwise the embed is appended."
+  [{:keys [id]} :- [:map [:id ms/PositiveInt]]
+   _query-params
+   {:keys [exploration_query_ids display visualization_settings]}
+   :- [:map
+       [:exploration_query_ids  [:sequential {:min 1} ms/PositiveInt]]
+       [:display                :string]
+       [:visualization_settings :map]]]
+  (api/write-check (get-exploration-or-404 id))
+  (let [doc (summary-document-or-404 id)]
+    (api/check-404 (exploration-query-ids-belong-to-exploration? id exploration_query_ids))
+    (t2/with-transaction [_conn]
+      (let [{:keys [card-id stored-result-id primary-eq]}
+            (eqr/create-ephemeral-card-for-exploration-queries!
+             exploration_query_ids (:id doc) (:collection_id doc)
+             @api/*current-user*
+             {:display                display
+              :visualization-settings visualization_settings})
+            page-id     (:page_id primary-eq)
+            chart-href  (explorations.blocks/page-url id page-id)
+            extra-attrs {:stored_result_id    stored-result-id
+                         :chart_href          chart-href
+                         :exploration_page_id page-id}]
+        (documents/add-card-to-document!
+         (:id doc) card-id nil
+         :extra-attrs extra-attrs
+         :replace? (:is_placeholder doc))))
+    (document-summary (:id doc))))
+
 ;;; ----------------------------------------- routes -----------------------------------------
 
 (def ^{:arglists '([request respond raise])} routes
