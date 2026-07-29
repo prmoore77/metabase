@@ -20,6 +20,7 @@ import {
 import { queryToSearch, useRouter } from "metabase/router";
 import { Divider, Flex, Stack, Switch, Tabs } from "metabase/ui";
 
+import { AIModelSettingsSection } from "./AIModelSettingsSection";
 import { AIProviderSettingsSection } from "./AIProviderSettingsSection";
 import { EmbeddedMetabotUpsell } from "./EmbeddedMetabotUpsell";
 import { McpAppsSettings } from "./McpAppsSettings";
@@ -30,6 +31,7 @@ type MetabotTabId =
   | typeof FIXED_METABOT_IDS.EMBEDDED;
 
 const SETUP_SECTION_ID = "setup";
+const MODELS_SECTION_ID = "models";
 const METABOT_SECTION_ID = "metabot";
 const MCP_SECTION_ID = "mcp";
 const AGENT_API_SECTION_ID = "agent-api";
@@ -72,6 +74,7 @@ export function AISettingsPage() {
       {areAiFeaturesEnabled && (
         <>
           <AIProviderSettingsSection id={SETUP_SECTION_ID} />
+          <AIModelSettingsSection id={MODELS_SECTION_ID} />
           <DisabledSection disabled={!isConfigured}>
             <MetabotSettingsSection
               hasEmbedding={hasEmbedding}

@@ -17,7 +17,6 @@ import type {
   LlmProviderType,
 } from "metabase-types/api";
 
-import { LlmModelPicker } from "./LlmModelPicker";
 import { ProviderConnectionModal } from "./ProviderConnectionModal";
 import { ProviderListSkeleton } from "./ProviderListSkeleton";
 import { ProviderTypeIcon } from "./ProviderTypeIcon";
@@ -95,8 +94,6 @@ export function AIProviderList() {
           {hasConnections ? t`Add another provider` : t`Add a provider`}
         </Button>
       </Group>
-
-      {hasConnections && <LlmModelPicker />}
 
       {(isAdding || editing) && (
         <ProviderConnectionModal

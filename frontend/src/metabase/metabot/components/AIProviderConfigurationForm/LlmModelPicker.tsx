@@ -7,12 +7,22 @@ import { SetByEnvVar } from "metabase/common/components/SetByEnvVar";
 import { Select, Stack, Text } from "metabase/ui";
 import type { LlmConnectionModels } from "metabase-types/api";
 
-export function LlmModelPicker() {
+export type LlmModelSettingKey = "llm-metabot-provider" | "llm-title-model";
+
+export function LlmModelPicker({
+  settingKey = "llm-metabot-provider",
+  label = t`Model`,
+  description = t`Metabot uses this model by default. Models are listed per connected provider.`,
+}: {
+  settingKey?: LlmModelSettingKey;
+  label?: string;
+  description?: string;
+}) {
   const {
     value: modelRef,
     updateSetting,
     settingDetails,
-  } = useAdminSetting("llm-metabot-provider");
+  } = useAdminSetting(settingKey);
   const { data: connections = [], isLoading, error } = useListLlmModelsQuery();
 
   const options = useMemo(() => getModelOptions(connections), [connections]);
@@ -25,14 +35,14 @@ export function LlmModelPicker() {
     if (!value) {
       return;
     }
-    await updateSetting({ key: "llm-metabot-provider", value });
+    await updateSetting({ key: settingKey, value });
   };
 
   return (
     <Stack gap="sm">
       <Select
-        label={t`Model`}
-        description={t`Metabot uses this model by default. Models are listed per connected provider.`}
+        label={label}
+        description={description}
         placeholder={isLoading ? t`Loading models...` : t`Select a model`}
         error={error ? getErrorMessage(error, t`Unable to load models.`) : null}
         data={options}

@@ -373,6 +373,9 @@
                                       (= (:key %) conn-key))
                                  (llm.provider/connections)))]
       (llm.provider/set-connections! remaining)
+      (when (= conn-key (llm.provider/model-ref->connection-key
+                         (setting/get-value-of-type :string :llm-title-model)))
+        (setting/set! :llm-title-model nil))
       (when (= conn-key (llm.provider/model-ref->connection-key (metabot.settings/llm-metabot-provider)))
         (setting/set! :llm-metabot-provider (fallback-model-ref)))))
   nil)
