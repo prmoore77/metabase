@@ -38,12 +38,14 @@ import {
 } from "../components/ExplorationSidebar";
 import {
   type ExplorationTreeNode,
+  type SelectedSidebarEntity,
   flattenTree,
   getExplorationSidebarTabsInfo,
   getExplorationSidebarTree,
   isHiddenTreeItem,
-  pickInitialSidebarPage,
+  pickInitialSidebarEntity,
 } from "../components/ExplorationSidebar/utils";
+import { ExplorationSummary } from "../components/ExplorationSummary";
 import {
   ExplorationChartAreaSkeleton,
   ExplorationGroupVisualization,
@@ -98,13 +100,19 @@ function activeThreadStaleDeadlines(
     });
 }
 
-export function ExplorationPage() {
-  const params = useParams<ExplorationPageParams>();
+type ExplorationPageView = "summary";
 
-  return <ExplorationPageForId key={params.id} />;
+interface ExplorationPageProps {
+  view?: ExplorationPageView;
 }
 
-function ExplorationPageForId() {
+export function ExplorationPage({ view }: ExplorationPageProps) {
+  const params = useParams<ExplorationPageParams>();
+
+  return <ExplorationPageForId key={params.id} view={view} />;
+}
+
+function ExplorationPageForId({ view }: ExplorationPageProps) {
   const dispatch = useDispatch();
   const { id = "", pageId } = useParams<ExplorationPageParams>();
   const params = { id, pageId };
@@ -157,17 +165,43 @@ function ExplorationPageForId() {
     [params.id, location.search],
   );
 
-  const setSelectedPageId = useCallback(
+  const getSelectedSummaryUrl = useCallback(
+    (options?: { tab?: ExplorationSidebarTab }) => {
+      const search = new URLSearchParams(location.search);
+      if (options?.tab) {
+        search.set("tab", options.tab);
+      }
+      const searchString = search.toString();
+      return `${Urls.explorationSummary(parseInt(params.id, 10))}${searchString ? `?${searchString}` : ""}`;
+    },
+    [params.id, location.search],
+  );
+
+  const setSelectedEntity = useCallback(
     (
-      pageId: ExplorationPageNodeId,
+      entity: SelectedSidebarEntity,
       options?: { tab?: ExplorationSidebarTab; scrollIntoView?: boolean },
     ) => {
       if (options?.scrollIntoView) {
         shouldScrollSelectionRef.current = true;
       }
-      dispatch(push(getSelectedPageUrl(pageId, options)));
+      const url =
+        entity.type === "summary"
+          ? getSelectedSummaryUrl(options)
+          : getSelectedPageUrl(entity.id, options);
+      dispatch(push(url));
     },
-    [dispatch, getSelectedPageUrl],
+    [dispatch, getSelectedPageUrl, getSelectedSummaryUrl],
+  );
+
+  const setSelectedPageId = useCallback(
+    (
+      pageId: ExplorationPageNodeId,
+      options?: { tab?: ExplorationSidebarTab; scrollIntoView?: boolean },
+    ) => {
+      setSelectedEntity({ type: "page", id: pageId }, options);
+    },
+    [setSelectedEntity],
   );
 
   // Poll the exploration while any query is still in a non-terminal state.
@@ -282,40 +316,39 @@ function ExplorationPageForId() {
     sortOrder,
   ]);
 
-  // Selection comes from the URL. When the URL has no page yet
-  // (e.g. user landed on `/explorations/:id` directly), fall back to
-  // the first query so the sidebar highlight, the scroll anchor, and
-  // the right-pane chart all agree on the very first paint — without
-  // waiting for the URL-sync effect below to dispatch a `push()`.
-  //
-  // Once the URL update lands the fallback drops out (params take
-  // precedence) and the URL becomes authoritative again.
   // Selection model:
   //
   //   - The URL is the "pinned by the user" indicator. Only user
-  //     clicks call `setSelectedPageId`, which pushes the page
-  //     into the URL. Once the URL carries a page, that's
+  //     clicks call `setSelectedEntity`, which pushes the entity
+  //     into the URL. Once the URL carries a page or summary, that's
   //     authoritative — no more auto-tracking.
   //
   //   - Until then, every render (including ones triggered by polling
   //     bringing in fresh interestingness scores) re-derives the
   //     selection from the current top of the sidebar via
-  //     `pickInitialSidebarPage`. This is what makes the right pane
+  //     `pickInitialSidebarEntity`. This is what makes the right pane
   //     and the sidebar follow the "first, most interesting chart"
-  //     as new data lands.
+  //     as new data lands — until the Summary is curated, at which
+  //     point newcomers land on the Summary.
   //
   // We deliberately do NOT push the auto-derived selection into the
   // URL: doing so would freeze the selection at the first auto-pick
   // and prevent it from following subsequent data updates.
-  const selectedPageId: ExplorationPageNodeId | null = useMemo(() => {
+  const selectedEntity: SelectedSidebarEntity | null = useMemo(() => {
+    if (view === "summary") {
+      return { type: "summary" };
+    }
     if (params.pageId) {
       // Page ids are opaque strings (the page's numeric PK stringified, the
       // same value comments anchor to) — we URL-encode them on push and
       // decode them here.
-      return decodeURIComponent(params.pageId);
+      return { type: "page", id: decodeURIComponent(params.pageId) };
     }
-    return pickInitialSidebarPage(tree);
-  }, [params.pageId, tree]);
+    return pickInitialSidebarEntity(tree, exploration?.document);
+  }, [view, params.pageId, tree, exploration?.document]);
+
+  const selectedPageId =
+    selectedEntity?.type === "page" ? selectedEntity.id : null;
 
   const orderedPageIds = useMemo(
     () =>
@@ -512,9 +545,10 @@ function ExplorationPageForId() {
             selectedSidebarTab={selectedSidebarTab}
             getSelectedSidebarTabUrl={getSelectedSidebarTabUrl}
             tree={tree}
-            selectedPageId={selectedPageId}
-            setSelectedPageId={setSelectedPageId}
+            selectedEntity={selectedEntity}
+            setSelectedEntity={setSelectedEntity}
             getSelectedPageUrl={getSelectedPageUrl}
+            getSelectedSummaryUrl={getSelectedSummaryUrl}
             shouldScrollSelectionRef={shouldScrollSelectionRef}
             isOpen={isSidebarOpen}
             readPageIds={readPageIds}
@@ -523,6 +557,9 @@ function ExplorationPageForId() {
             sortOrder={sortOrder}
             onChangeSortOrder={handleChangeSortOrder}
           />
+          {selectedEntity?.type === "summary" && exploration.document && (
+            <ExplorationSummary document={exploration.document} />
+          )}
           {selectedPage && (
             <ExplorationGroupVisualization
               // Key on page id so the component remounts when the user
@@ -550,7 +587,9 @@ function ExplorationPageForId() {
               onNextPage={nextPageId != null ? goToNextPage : undefined}
             />
           )}
-          {!selectedPage && shouldPoll && <ExplorationChartAreaSkeleton />}
+          {!selectedPage &&
+            selectedEntity?.type !== "summary" &&
+            shouldPoll && <ExplorationChartAreaSkeleton />}
         </Group>
       </Stack>
     </Group>
