@@ -27,7 +27,6 @@
    embedding
    enterprise/api
    enterprise/scim
-   enterprise/serialization
    enterprise/sso
    enterprise/transforms
    enterprise/transforms-inspector
@@ -50,7 +49,6 @@
    pulse
    remote-sync
    request
-   sample-data
    search
    secrets
    server
