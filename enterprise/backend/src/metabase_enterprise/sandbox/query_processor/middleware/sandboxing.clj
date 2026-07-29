@@ -7,6 +7,7 @@
    [medley.core :as m]
    [metabase-enterprise.sandbox.api.util :as sandbox.api.util]
    [metabase-enterprise.sandbox.models.sandbox :as sandbox]
+   [metabase.analytics.settings :as analytics.settings]
    [metabase.api.common :as api :refer [*current-user* *current-user-id*]]
    ;; allowed (for now) since sandboxing needs to manipulate legacy metadata
    ^{:clj-kondo/ignore [:discouraged-namespace]}
@@ -25,6 +26,7 @@
    [metabase.premium-features.core :as premium-features :refer [defenterprise]]
    [metabase.query-processor.error-type :as qp.error-type]
    [metabase.query-processor.pipeline :as qp.pipeline]
+   [metabase.query-processor.util :as qp.util]
    [metabase.query-processor.util.persisted-cache :as qp.persisted]
    [metabase.request.core :as request]
    [metabase.util :as u]
@@ -89,14 +91,19 @@
     (when (seq sandboxes)
       (m/index-by :table_id sandboxes))))
 
+(mu/defn- target->field-id :- [:maybe ::lib.schema.id/field]
+  "If a parameter `:target` contains a `:field` clause with an integer Field ID, return that ID."
+  [target :- ::lib.schema.parameter/target]
+  ;; parameter targets still use legacy field refs for whatever wacko reason
+  (match/match-one target
+    [:field (field-id :guard pos-int?) _opts] field-id))
+
 (mu/defn- target-field->base-type :- [:maybe ::lib.schema.common/base-type]
   "If the `:target` of a parameter contains a `:field` clause, return the base type corresponding to the Field it
   references. Otherwise returns `nil`."
   [metadata-providerable :- ::lib.schema.metadata/metadata-providerable
    target-field-clause   :- ::lib.schema.parameter/target]
-  ;; parameter targets still use legacy field refs for whatever wacko reason
-  (when-let [field-id (match/match-one target-field-clause
-                        [:field (field-id :guard pos-int?) _opts] field-id)]
+  (when-let [field-id (target->field-id target-field-clause)]
     (:base-type (lib.metadata/field metadata-providerable field-id))))
 
 (defn- attr-value->param-value
@@ -386,6 +393,37 @@
     (log/trace "Applied Sandbox: replaced stage with sandboxed stages")
     replacement-stages))
 
+(mu/defn- sandbox->details-entry :- :map
+  "Audit-log entry describing one applied Sandbox, recorded in `query_execution.sandbox_details`. Always includes the
+  sandbox structure (which table, which sandbox/group, which login attributes mapped to which Fields); includes the
+  user's actual attribute values only when [[analytics.settings/analytics-pii-retention-enabled]] is set, mirroring
+  how that setting gates other user-specific data in Usage Analytics."
+  [{table-id   :table_id
+    card-id    :card_id
+    group-id   :group_id
+    sandbox-id :id
+    remappings :attribute_remappings} :- ::sandbox]
+  (let [login-attributes (api/current-user-attributes)
+        include-values?  (analytics.settings/analytics-pii-retention-enabled)]
+    {:table_id   table-id
+     :sandbox_id sandbox-id
+     :group_id   group-id
+     :card_id    card-id
+     :attributes (into {}
+                       (map (fn [[attr-name target]]
+                              [attr-name (cond-> {:field_id (target->field-id target)}
+                                           include-values? (assoc :value (get login-attributes attr-name)))]))
+                       remappings)}))
+
+(mu/defn- record-sandbox-details :- ::lib.schema/query
+  "Record audit-log details for the Sandboxes that [[apply-sandboxes]] actually applied under `::details`, merged by
+  Table ID since sandboxing runs in multiple passes (e.g. again after JOINs are resolved).
+  [[merge-sandboxing-metadata]] copies the accumulated entries into the results metadata during post-processing."
+  [query     :- ::lib.schema/query
+   sandboxes :- [:maybe [:sequential ::sandbox]]]
+  (cond-> query
+    (seq sandboxes) (update ::details merge (into {} (map (juxt :table_id sandbox->details-entry)) sandboxes))))
+
 (mu/defn- apply-sandboxes :- ::lib.schema/query
   "Replace `:source-table` entries that refer to Tables for which we have applicable Sandboxes with `:source-query`
   entries from their Sandboxes."
@@ -393,19 +431,22 @@
    table-id->sandbox :- [:map-of ::lib.schema.id/table ::sandbox]]
   ;; replace stages that have `:source-table` key and a matching entry in `table-id->sandbox`, but do not have
   ;; `::sandbox?` key
-  (lib.walk/walk-stages
-   query
-   (fn [query path stage]
-     (when (and (= (:lib/type stage) :mbql.stage/mbql)
-                (:source-table stage)
-                (not (::sandbox? stage)))
-       (when-let [sandbox (get table-id->sandbox (:source-table stage))]
-         ;; add a `::sandbox?` key to each replacement stage that has `:source-table?` so when we do a second pass after
-         ;; adding JOINs they don't get processed again
-         (mapv (fn [stage]
-                 (cond-> stage
-                   (:source-table stage) (assoc ::sandbox? true)))
-               (apply-sandbox-to-stage query path stage sandbox)))))))
+  (let [applied-table-ids (volatile! #{})
+        query'            (lib.walk/walk-stages
+                           query
+                           (fn [query path stage]
+                             (when (and (= (:lib/type stage) :mbql.stage/mbql)
+                                        (:source-table stage)
+                                        (not (::sandbox? stage)))
+                               (when-let [sandbox (get table-id->sandbox (:source-table stage))]
+                                 (vswap! applied-table-ids conj (:source-table stage))
+                                 ;; add a `::sandbox?` key to each replacement stage that has `:source-table?` so when we do a second pass after
+                                 ;; adding JOINs they don't get processed again
+                                 (mapv (fn [stage]
+                                         (cond-> stage
+                                           (:source-table stage) (assoc ::sandbox? true)))
+                                       (apply-sandbox-to-stage query path stage sandbox))))))]
+    (record-sandbox-details query' (map table-id->sandbox @applied-table-ids))))
 
 (mu/defn- expected-cols :- [:sequential ::mbql.s/legacy-column-metadata]
   [query :- ::lib.schema/query]
@@ -458,10 +499,15 @@
 (defenterprise merge-sandboxing-metadata
   "Post-processing middleware. Merges in column metadata from the original, unsandboxed version of the query."
   :feature :sandboxes
-  [{::keys [original-metadata] :as query} rff]
+  [{::keys [original-metadata details] :as query} rff]
   (fn merge-sandboxing-metadata-rff* [metadata]
     (let [metadata (assoc metadata :is_sandboxed (boolean (match/match-one query
                                                             {:query-permissions/sandboxed-table &truthy} true)))
+          ;; only attach the sandbox audit details for userland queries — they're consumed (and stripped back out of
+          ;; the response) by the `process-userland-query` middleware when it records the QueryExecution row
+          metadata (cond-> metadata
+                     (and (seq details) (qp.util/userland-query? query))
+                     (assoc :sandbox_details (->> (vals details) (sort-by :table_id) vec)))
           metadata (if original-metadata
                      (merge-metadata original-metadata metadata)
                      metadata)]
