@@ -9,8 +9,9 @@ import {
   setupRemoteSyncDirtyEndpoint,
   setupUpdateCollectionEndpoint,
 } from "__support__/server-mocks";
-import { Api, sessionApi } from "metabase/api";
+import { Api } from "metabase/api";
 import { collectionApi } from "metabase/api/collection";
+import { settingsApi } from "metabase/settings";
 import { remoteSyncApi } from "metabase-enterprise/api/remote-sync";
 import type { EnterpriseSettings } from "metabase-types/api";
 import {
@@ -55,7 +56,7 @@ const createTestStore = (
 
   // Settings are served from the getSessionProperties RTK Query cache.
   store.dispatch(
-    sessionApi.util.upsertQueryEntries([
+    settingsApi.util.upsertQueryEntries([
       {
         endpointName: "getSessionProperties",
         arg: undefined,

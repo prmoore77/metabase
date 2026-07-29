@@ -28,7 +28,6 @@ import { getWindow } from "embedding-sdk-shared/lib/get-window";
 import type { MetabaseAuthConfig } from "embedding-sdk-shared/types/auth-config";
 import type { SdkAuthState } from "embedding-sdk-shared/types/auth-state";
 import { SDK_AUTH_STATE_KEY } from "embedding-sdk-shared/types/auth-state";
-import { refetchSiteSettings, sessionApi } from "metabase/api";
 import { PLUGIN_API } from "metabase/api/client";
 import { requestSessionTokenFromEmbedJs } from "metabase/embedding/embedding-iframe-sdk/utils";
 import { getSessionTokenHeaders } from "metabase/embedding/lib/auth/get-session-token-headers";
@@ -42,6 +41,7 @@ import { samlTokenStorage } from "metabase/embedding-sdk/lib/saml-token-storage"
 import type { MetabaseEmbeddingSessionToken } from "metabase/embedding-sdk/types/refresh-token";
 import { refreshCurrentUser } from "metabase/redux/user";
 import { createAsyncThunk } from "metabase/redux/utils";
+import { refetchSiteSettings, settingsApi } from "metabase/settings";
 import MetabaseSettings from "metabase/utils/settings";
 
 const GET_OR_REFRESH_SESSION = "sdk/token/GET_OR_REFRESH_SESSION";
@@ -102,7 +102,7 @@ PLUGIN_EMBEDDING_SDK_AUTH.initAuth = async (
       );
       dispatch(refreshCurrentUser.fulfilled(authState.user, "", undefined));
       dispatch(
-        sessionApi.util.upsertQueryData(
+        settingsApi.util.upsertQueryData(
           "getSessionProperties",
           undefined,
           authState.siteSettings,
@@ -111,7 +111,7 @@ PLUGIN_EMBEDDING_SDK_AUTH.initAuth = async (
       // Add a subscription so that the entry doesn't get deleted from the cache.
       // RTK will delete entries with no subscribers if they are invalidated,
       // and the SDK host page has no bootstrap to fall back to.
-      dispatch(sessionApi.endpoints.getSessionProperties.initiate());
+      dispatch(settingsApi.endpoints.getSessionProperties.initiate());
       MetabaseSettings.setAll(authState.siteSettings);
 
       // The session handler emits the X-Metabase-Session header on every API

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 
 import type { SdkStore } from "embedding-sdk-bundle/store/types";
-import { refetchSiteSettings, userApi } from "metabase/api";
+import { userApi } from "metabase/api";
 import { runRtkEndpoint } from "metabase/api/utils/run-rtk-endpoint";
 import { userUpdated } from "metabase/redux/user";
+import { refetchSiteSettings } from "metabase/settings";
 
 import {
   type McpAppsUserAndSettingsFetchErrorType,

@@ -2,7 +2,7 @@ import { t } from "ttag";
 
 import { AdminNavItem } from "metabase/admin/components/AdminNav";
 import { UpsellGem } from "metabase/common/components/upsells/components";
-import { useSetting } from "metabase/common/hooks";
+import { useSetting } from "metabase/settings";
 import { hasPremiumFeature } from "metabase-enterprise/settings";
 
 import { CliAnalyticsNavItem } from "../cli-analytics/nav";

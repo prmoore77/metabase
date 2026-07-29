@@ -4,7 +4,6 @@ import {
   createReducer,
 } from "@reduxjs/toolkit";
 
-import { refetchSiteSettings } from "metabase/api";
 import { loadLocalization } from "metabase/api/localization";
 import {
   type MfaChallengeResponse,
@@ -15,8 +14,8 @@ import { openNavbar } from "metabase/redux/app";
 import { clearCurrentUser, refreshCurrentUser } from "metabase/redux/user";
 import { createAsyncThunk } from "metabase/redux/utils";
 import { push } from "metabase/router";
-import { getSetting } from "metabase/selectors/settings";
 import { getUser } from "metabase/selectors/user";
+import { getSetting, refetchSiteSettings } from "metabase/settings";
 import * as Urls from "metabase/urls";
 import { isSmallScreen, reload } from "metabase/utils/dom";
 import { isResourceNotFoundError } from "metabase/utils/errors";

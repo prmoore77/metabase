@@ -8,7 +8,7 @@ import { PLUGIN_ADVANCED_PERMISSIONS } from "metabase/plugins";
 import { connect, useDispatch, useSelector } from "metabase/redux";
 import type { State } from "metabase/redux/store";
 import { Outlet, push } from "metabase/router";
-import { getSetting } from "metabase/selectors/settings";
+import { getSetting } from "metabase/settings";
 import { Center, Loader } from "metabase/ui";
 import type { GroupId } from "metabase-types/api";
 
