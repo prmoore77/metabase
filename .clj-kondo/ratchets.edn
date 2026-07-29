@@ -11,23 +11,23 @@
                   :clojure-lsp/unused-public-var                                       9
                   :consistent-alias                                                    2
                   :def-fn                                                              1
-                  :deprecated-namespace                                                97
+                  :deprecated-namespace                                                95
                   :deprecated-var                                                      83
                   :discouraged-java-method                                             4
-                  :discouraged-namespace                                               82
-                  :discouraged-var                                                     127
+                  :discouraged-namespace                                               81
+                  :discouraged-var                                                     121
                   :duplicate-require                                                   1
                   :equals-true                                                         1
                   :main-without-gen-class                                              1
                   :metabase/defsetting-namespace                                       7
                   :metabase/disallow-hardcoded-driver-names-in-tests                   34
                   :metabase/discourage-millis-duration                                 1
-                  :metabase/i-like-making-cams-eyes-bleed-with-horrifically-long-tests 14
+                  :metabase/i-like-making-cams-eyes-bleed-with-horrifically-long-tests 13
                   :metabase/modules                                                    10
                   :metabase/namespace-name                                             4
                   :metabase/prefer-with-dynamic-fn-redefs                              27
                   :metabase/test-helpers-use-non-thread-safe-functions                 18
-                  :metabase/validate-defendpoint-has-response-schema                   444
+                  :metabase/validate-defendpoint-has-response-schema                   441
                   :metabase/validate-defendpoint-query-params-use-kebab-case           40
                   :metabase/validate-defendpoint-route-uses-kebab-case                 44
                   :metabase/validate-deftest                                           8
