@@ -33,7 +33,7 @@ export function ExplorationVisualizationHeader({
 }: ExplorationVisualizationHeaderProps) {
   const dispatch = useDispatch();
   const { location } = useRouter();
-  const nextCommentsUrl = getNextCommentsUrl(location);
+  const nextCommentsUrl = getNextCommentsUrl(location, pageId);
   const { allCommentsCount } = useUnresolvedCommentsCount({
     target:
       explorationId != null
@@ -107,10 +107,15 @@ function getExploreFilterPillLabel(
   return value;
 }
 
-function getNextCommentsUrl(location: Location): LocationDescriptor {
+function getNextCommentsUrl(
+  location: Location,
+  pageId?: ExplorationPageNodeId,
+): LocationDescriptor {
   const query = { ...location.query };
-  if (query?.comments === "true") {
+  if (query?.comments != null && query.comments !== "") {
     delete query.comments;
+  } else if (pageId != null) {
+    query.comments = String(pageId);
   } else {
     query.comments = "true";
   }

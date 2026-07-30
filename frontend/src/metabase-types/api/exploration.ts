@@ -1,4 +1,4 @@
-import type { CardId } from "./card";
+import type { CardId, VisualizationSettings } from "./card";
 import type { Collection, CollectionId } from "./collection";
 import type { RowValue } from "./dataset";
 import type { DocumentId } from "./document";
@@ -9,6 +9,7 @@ import type { DatasetQuery, DimensionReference } from "./query";
 import type { SegmentId } from "./segment";
 import type { Timeline, TimelineEvent, TimelineId } from "./timeline";
 import type { UserId } from "./user";
+import type { VisualizationDisplay } from "./visualization";
 
 export type GetExplorationDataRequest = {
   q?: string;
@@ -387,6 +388,13 @@ export interface ExplorationDocument {
   created_at: string;
   updated_at: string;
   archived?: boolean;
+}
+
+export interface AppendChartToSummaryRequest {
+  explorationId: ExplorationId;
+  exploration_query_ids: ExplorationQueryId[];
+  display: VisualizationDisplay;
+  visualization_settings: VisualizationSettings;
 }
 
 export interface ExplorationSummary {

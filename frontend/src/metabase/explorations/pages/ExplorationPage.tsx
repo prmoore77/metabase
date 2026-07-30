@@ -118,7 +118,13 @@ function ExplorationPageForId({ view }: ExplorationPageProps) {
   const params = { id, pageId };
   const { location } = useRouter();
 
-  const isCommentsSidebarOpen = location.query?.comments === "true";
+  // `?comments=<childTargetId>` opens the panel; `"true"` is accepted as a
+  // legacy alias and resolves to the current page id when on a page route.
+  const commentsParam =
+    new URLSearchParams(location.search).get("comments") ?? undefined;
+  const commentsChildTargetId =
+    commentsParam === "true" ? pageId : commentsParam;
+  const isCommentsSidebarOpen = commentsParam != null;
   const wasCommentsSidebarOpen = usePrevious(isCommentsSidebarOpen);
 
   const selectedSidebarTab = useMemo<ExplorationSidebarTab>(() => {
@@ -152,15 +158,20 @@ function ExplorationPageForId({ view }: ExplorationPageProps) {
 
   const getSelectedPageUrl = useCallback(
     (
-      pageId: ExplorationPageNodeId,
+      nextPageId: ExplorationPageNodeId,
       options?: { tab?: ExplorationSidebarTab },
     ) => {
       const search = new URLSearchParams(location.search);
       if (options?.tab) {
         search.set("tab", options.tab);
       }
+      // Keep the comments panel open across page navigations, but retarget it
+      // to the destination page so the query param stays accurate.
+      if (search.has("comments")) {
+        search.set("comments", String(nextPageId));
+      }
       const searchString = search.toString();
-      return `${Urls.exploration(parseInt(params.id, 10))}/page/${encodeURIComponent(pageId)}${searchString ? `?${searchString}` : ""}`;
+      return `${Urls.exploration(parseInt(params.id, 10))}/page/${encodeURIComponent(nextPageId)}${searchString ? `?${searchString}` : ""}`;
     },
     [params.id, location.search],
   );
@@ -200,6 +211,13 @@ function ExplorationPageForId({ view }: ExplorationPageProps) {
       options?: { tab?: ExplorationSidebarTab; scrollIntoView?: boolean },
     ) => {
       setSelectedEntity({ type: "page", id: pageId }, options);
+    },
+    [setSelectedEntity],
+  );
+
+  const setSelectedSummary = useCallback(
+    (options?: { tab?: ExplorationSidebarTab; scrollIntoView?: boolean }) => {
+      setSelectedEntity({ type: "summary" }, options);
     },
     [setSelectedEntity],
   );
@@ -558,7 +576,12 @@ function ExplorationPageForId({ view }: ExplorationPageProps) {
             onChangeSortOrder={handleChangeSortOrder}
           />
           {selectedEntity?.type === "summary" && exploration.document && (
-            <ExplorationSummary document={exploration.document} />
+            <ExplorationSummary
+              document={exploration.document}
+              explorationId={exploration.id}
+              commentsChildTargetId={commentsChildTargetId}
+              onCloseCommentsSidebar={closeCommentsSidebar}
+            />
           )}
           {selectedPage && (
             <ExplorationGroupVisualization
@@ -581,6 +604,10 @@ function ExplorationPageForId({ view }: ExplorationPageProps) {
               isCommentsSidebarOpen={isCommentsSidebarOpen}
               wasCommentsSidebarOpen={wasCommentsSidebarOpen ?? false}
               onCloseCommentsSidebar={closeCommentsSidebar}
+              canAddToSummary={
+                exploration.can_write && exploration.document != null
+              }
+              setSelectedSummary={setSelectedSummary}
               onPreviousPage={
                 previousPageId != null ? goToPreviousPage : undefined
               }

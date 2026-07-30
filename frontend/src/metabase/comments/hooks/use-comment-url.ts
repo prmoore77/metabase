@@ -1,9 +1,8 @@
 import { useRouter } from "metabase/router";
 import { isExplorationUrl } from "metabase/urls";
-import type { EntityId } from "metabase-types/api/comments";
 
 interface UseCommentUrlOptions {
-  childTargetId?: EntityId | null;
+  childTargetId?: string | null;
 }
 
 export function useCommentUrl({ childTargetId }: UseCommentUrlOptions) {
@@ -14,8 +13,13 @@ export function useCommentUrl({ childTargetId }: UseCommentUrlOptions) {
   }
   if (isExplorationUrl(pathname)) {
     const search = new URLSearchParams(location.search);
-    search.set("comments", "true");
-    return `${pathname}?${search.toString()}`;
+    if (childTargetId) {
+      search.set("comments", childTargetId);
+    } else {
+      search.delete("comments");
+    }
+    const query = search.toString();
+    return query ? `${pathname}?${query}` : pathname;
   }
   const existingCommentIndex = pathname.lastIndexOf("/comments");
   const nextPathname =
