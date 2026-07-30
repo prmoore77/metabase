@@ -5,27 +5,25 @@ import { t } from "ttag";
 import { FixedSizeIcon, Group, Loader, TextInput } from "metabase/ui";
 import { SEARCH_DEBOUNCE_DURATION } from "metabase/utils/constants";
 
-import { DiagnosticsFilterPicker } from "../DiagnosticsFilterPicker";
-import type { ContentDiagnosticsFilterOptions } from "../types";
+import { SlowDiagnosticsFilterPicker } from "../SlowDiagnosticsFilterPicker";
 import {
-  areFilterOptionsEqual,
-  getAvailableFilterTypes,
-  getDefaultFilterOptions,
-} from "../utils";
+  areSlowFilterOptionsEqual,
+  getSlowDefaultFilterOptions,
+} from "../slow-utils";
+import type { SlowContentFilterOptions } from "../types";
+import { getAvailableFilterTypes } from "../utils";
 
-type DiagnosticsFilterBarProps = {
+type SlowDiagnosticsFilterBarProps = {
   query?: string;
-  filterOptions: ContentDiagnosticsFilterOptions;
+  filterOptions: SlowContentFilterOptions;
   isFetching: boolean;
   isLoading: boolean;
   onQueryChange: (query: string | undefined) => void;
-  onFilterOptionsChange: (
-    filterOptions: ContentDiagnosticsFilterOptions,
-  ) => void;
+  onFilterOptionsChange: (filterOptions: SlowContentFilterOptions) => void;
   actions?: ReactNode;
 };
 
-export const DiagnosticsFilterBar = memo(function DiagnosticsFilterBar({
+export const SlowDiagnosticsFilterBar = memo(function SlowDiagnosticsFilterBar({
   query,
   filterOptions,
   isFetching,
@@ -33,12 +31,12 @@ export const DiagnosticsFilterBar = memo(function DiagnosticsFilterBar({
   onQueryChange,
   onFilterOptionsChange,
   actions,
-}: DiagnosticsFilterBarProps) {
+}: SlowDiagnosticsFilterBarProps) {
   const [searchValue, setSearchValue] = useState(query ?? "");
   const hasLoader = isFetching && !isLoading;
-  const hasDefaultFilterOptions = areFilterOptionsEqual(
+  const hasDefaultFilterOptions = areSlowFilterOptionsEqual(
     filterOptions,
-    getDefaultFilterOptions(),
+    getSlowDefaultFilterOptions(),
   );
 
   const handleSearchDebounce = useDebouncedCallback(
@@ -66,7 +64,7 @@ export const DiagnosticsFilterBar = memo(function DiagnosticsFilterBar({
         data-testid="content-diagnostics-search-input"
         onChange={handleSearchChange}
       />
-      <DiagnosticsFilterPicker
+      <SlowDiagnosticsFilterPicker
         filterOptions={filterOptions}
         availableTypes={getAvailableFilterTypes()}
         isDisabled={isLoading}

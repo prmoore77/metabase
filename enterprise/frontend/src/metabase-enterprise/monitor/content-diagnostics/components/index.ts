@@ -1,2 +1,4 @@
-export * from "./ContentDiagnostics";
-export * from "./ContentDiagnosticsSidebar";
+export * from "./StaleContentDiagnostics";
+export * from "./StaleContentDiagnosticsSidebar";
+export * from "./SlowContentDiagnostics";
+export * from "./SlowContentDiagnosticsSidebar";

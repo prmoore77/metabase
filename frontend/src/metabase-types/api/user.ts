@@ -1,5 +1,8 @@
 import type { CollectionId } from "./collection";
-import type { ContentDiagnosticsUserParams } from "./content-diagnostics";
+import type {
+  ContentDiagnosticsSlowUserParams,
+  ContentDiagnosticsStaleUserParams,
+} from "./content-diagnostics";
 import type { DashboardId } from "./dashboard";
 import type { DatabaseId } from "./database";
 import type { DependencyDiagnosticsUserParams } from "./dependencies";
@@ -212,8 +215,13 @@ export type UserKeyValue =
     }
   | {
       namespace: "content_diagnostics";
-      key: string;
-      value: ContentDiagnosticsUserParams;
+      key: "stale";
+      value: ContentDiagnosticsStaleUserParams;
+    }
+  | {
+      namespace: "content_diagnostics";
+      key: "slow";
+      value: ContentDiagnosticsSlowUserParams;
     }
   | {
       namespace: "schema_viewer";

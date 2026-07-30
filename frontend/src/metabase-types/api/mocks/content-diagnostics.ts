@@ -1,7 +1,9 @@
 import type {
   ContentDiagnosticsCollection,
-  ContentDiagnosticsFinding,
+  ContentDiagnosticsSlowFinding,
+  ContentDiagnosticsStaleFinding,
   ContentDiagnosticsUser,
+  ListSlowFindingsResponse,
   ListStaleFindingsResponse,
 } from "metabase-types/api";
 
@@ -28,9 +30,9 @@ export function createMockContentDiagnosticsCollection(
   };
 }
 
-export function createMockContentDiagnosticsFinding(
-  opts?: Partial<ContentDiagnosticsFinding>,
-): ContentDiagnosticsFinding {
+export function createMockContentDiagnosticsStaleFinding(
+  opts?: Partial<ContentDiagnosticsStaleFinding>,
+): ContentDiagnosticsStaleFinding {
   return {
     id: 1,
     finding_type: "stale",
@@ -57,7 +59,45 @@ export function createMockListStaleFindingsResponse(
   opts?: Partial<ListStaleFindingsResponse>,
 ): ListStaleFindingsResponse {
   return {
-    data: [createMockContentDiagnosticsFinding()],
+    data: [createMockContentDiagnosticsStaleFinding()],
+    total: 1,
+    limit: 25,
+    offset: 0,
+    last_scan_at: "2026-06-01T00:00:00Z",
+    ...opts,
+  };
+}
+
+export function createMockContentDiagnosticsSlowFinding(
+  opts?: Partial<ContentDiagnosticsSlowFinding>,
+): ContentDiagnosticsSlowFinding {
+  return {
+    id: 1,
+    finding_type: "slow",
+    entity_type: "card",
+    entity_id: 10,
+    detected_at: "2026-06-01T00:00:00Z",
+    entity_display_name: "Slow question",
+    created_at: "2026-01-01T00:00:00Z",
+    duration_ms: 5000,
+    ...opts,
+    details: {
+      collection: createMockContentDiagnosticsCollection(),
+      description: null,
+      owner: null,
+      creator: createMockContentDiagnosticsUser(),
+      view_count: 0,
+      threshold_ms: 1000,
+      ...opts?.details,
+    },
+  };
+}
+
+export function createMockListSlowFindingsResponse(
+  opts?: Partial<ListSlowFindingsResponse>,
+): ListSlowFindingsResponse {
+  return {
+    data: [createMockContentDiagnosticsSlowFinding()],
     total: 1,
     limit: 25,
     offset: 0,

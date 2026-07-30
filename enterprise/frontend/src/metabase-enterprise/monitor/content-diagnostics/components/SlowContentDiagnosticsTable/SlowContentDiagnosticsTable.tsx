@@ -17,26 +17,26 @@ import {
   getSortingState,
 } from "metabase/utils/sorting";
 import {
-  CONTENT_DIAGNOSTICS_SORT_COLUMNS,
-  type ContentDiagnosticsFinding,
-  type ContentDiagnosticsSortColumn,
+  CONTENT_DIAGNOSTICS_SLOW_SORT_COLUMNS,
+  type ContentDiagnosticsSlowFinding,
+  type ContentDiagnosticsSlowSortColumn,
 } from "metabase-types/api";
 
 import { SKELETON_COLUMN_WIDTHS, getColumns } from "./columns";
 
-type ContentDiagnosticsTableProps = {
-  findings: ContentDiagnosticsFinding[];
-  params: Urls.ContentDiagnosticsParams;
-  sortOptions: Sorting<ContentDiagnosticsSortColumn> | undefined;
+type SlowContentDiagnosticsTableProps = {
+  findings: ContentDiagnosticsSlowFinding[];
+  params: Urls.SlowContentParams;
+  sortOptions: Sorting<ContentDiagnosticsSlowSortColumn> | undefined;
   isFetching?: boolean;
   isLoading?: boolean;
-  onSelect?: (finding: ContentDiagnosticsFinding) => void;
+  onSelect?: (finding: ContentDiagnosticsSlowFinding) => void;
   onSortOptionsChange: (
-    sortOptions: Sorting<ContentDiagnosticsSortColumn> | undefined,
+    sortOptions: Sorting<ContentDiagnosticsSlowSortColumn> | undefined,
   ) => void;
 };
 
-export function ContentDiagnosticsTable({
+export function SlowContentDiagnosticsTable({
   findings,
   params,
   sortOptions,
@@ -44,7 +44,7 @@ export function ContentDiagnosticsTable({
   isLoading = false,
   onSelect,
   onSortOptionsChange,
-}: ContentDiagnosticsTableProps) {
+}: SlowContentDiagnosticsTableProps) {
   const columns = useMemo(() => getColumns(), []);
   const sortingState = useMemo(
     () => getSortingState(sortOptions),
@@ -52,7 +52,7 @@ export function ContentDiagnosticsTable({
   );
 
   const handleRowActivate = useCallback(
-    (row: Row<ContentDiagnosticsFinding>) => onSelect?.(row.original),
+    (row: Row<ContentDiagnosticsSlowFinding>) => onSelect?.(row.original),
     [onSelect],
   );
 
@@ -63,22 +63,24 @@ export function ContentDiagnosticsTable({
       onSortOptionsChange(
         getNextOptionalSorting(
           newSortingState,
-          CONTENT_DIAGNOSTICS_SORT_COLUMNS,
+          CONTENT_DIAGNOSTICS_SLOW_SORT_COLUMNS,
         ),
       );
     },
     [sortingState, onSortOptionsChange],
   );
 
-  const treeTableInstance = useTreeTableInstance<ContentDiagnosticsFinding>({
-    data: findings,
-    columns,
-    sorting: sortingState,
-    manualSorting: true,
-    getNodeId: (finding) => String(finding.id),
-    onRowActivate: handleRowActivate,
-    onSortingChange: handleSortingChange,
-  });
+  const treeTableInstance = useTreeTableInstance<ContentDiagnosticsSlowFinding>(
+    {
+      data: findings,
+      columns,
+      sorting: sortingState,
+      manualSorting: true,
+      getNodeId: (finding) => String(finding.id),
+      onRowActivate: handleRowActivate,
+      onSortingChange: handleSortingChange,
+    },
+  );
 
   useScrollToTop({
     ref: treeTableInstance.containerRef,
@@ -92,14 +94,14 @@ export function ContentDiagnosticsTable({
       mih={0}
       p={0}
       withBorder
-      data-testid="stale-content-list"
+      data-testid="slow-content-list"
     >
       {isLoading ? (
         <TreeTableSkeleton columnWidths={SKELETON_COLUMN_WIDTHS} />
       ) : (
         <TreeTable
           instance={treeTableInstance}
-          emptyState={<MonitorEmptyState label={t`No stale content found`} />}
+          emptyState={<MonitorEmptyState label={t`No slow content found`} />}
           onRowClick={handleRowActivate}
         />
       )}
