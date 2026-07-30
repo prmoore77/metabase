@@ -4,11 +4,18 @@ const createElement = ({
   pattern,
   mode,
   enforceOutgoing = true,
+  // The module has an explicit public API (an index listing its exports):
+  // outside code must import the module root alias (`metabase/<name>`), and
+  // the module's own files must use relative imports. Enforced by the
+  // `metabase/enforce-module-public-api` eslint rule, which receives the
+  // flagged modules via `getPublicApiModules` in eslint.config.mjs.
+  enforcePublicApi = false,
 }) => ({
   type: `${type}/${name}`,
   pattern: pattern ?? `frontend/src/metabase/${name}/**`,
   ...(mode && { mode }),
   enforceOutgoing,
+  ...(enforcePublicApi && { enforcePublicApi }),
 });
 
 const elements = [
@@ -162,7 +169,7 @@ const elements = [
   // Instance settings: endpoints, cache selectors, hooks. The tier rules allow
   // shared→shared, but by convention this module only reaches api core, redux
   // and lib. Not enforced here.
-  createElement({ type: "shared", name: "settings" }),
+  createElement({ type: "shared", name: "settings", enforcePublicApi: true }),
   createElement({ type: "feature", name: "setup" }),
   createElement({ type: "shared", name: "status" }),
   createElement({ type: "shared", name: "styled-components" }),
@@ -448,4 +455,35 @@ function getFeatureModules(els = elements) {
   return els.map((e) => e.type).filter((type) => type.startsWith("feature/"));
 }
 
-export { elements, rules, enforcedRules, getFeatureModules };
+/**
+ * The modules flagged `enforcePublicApi`, as options for the
+ * `metabase/enforce-module-public-api` rule: the import alias of the module
+ * root and the repo-relative path of the module directory.
+ *
+ * Only default-shaped elements (`frontend/src/metabase/<name>/**`) can carry
+ * the flag: single-file elements are their own entry point, and elements
+ * outside the `metabase` alias root would need their own alias derivation.
+ */
+function getPublicApiModules(els = elements) {
+  return els
+    .filter((element) => element.enforcePublicApi)
+    .map((element) => {
+      const match = element.pattern.match(
+        /^frontend\/src\/(metabase\/[^/*]+)\/\*\*$/,
+      );
+      if (!match || element.mode === "full") {
+        throw new Error(
+          `enforcePublicApi requires a folder element matching frontend/src/metabase/<name>/**, got: ${element.pattern}`,
+        );
+      }
+      return { alias: match[1], modulePath: `frontend/src/${match[1]}` };
+    });
+}
+
+export {
+  elements,
+  rules,
+  enforcedRules,
+  getFeatureModules,
+  getPublicApiModules,
+};
