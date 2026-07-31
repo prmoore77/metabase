@@ -9,8 +9,6 @@ import {
 } from "metabase/selectors/embed";
 import { getUser } from "metabase/selectors/user";
 
-import { getSetting } from "./settings";
-
 export interface RouterProps {
   location: Location;
 }
@@ -63,10 +61,6 @@ export const getCustomHomePageDashboardId = createSelector(
   [getUser],
   (user) => user?.custom_homepage?.dashboard_id || null,
 );
-
-export const getHasDismissedCustomHomePageToast = (state: State) => {
-  return getSetting(state, "dismissed-custom-dashboard-toast");
-};
 
 export const getIsErrorDiagnosticModalOpen = (state: State) =>
   state.app.isErrorDiagnosticsOpen;
