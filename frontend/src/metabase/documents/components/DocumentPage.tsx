@@ -14,6 +14,7 @@ import {
   useCreateBookmarkMutation,
   useDeleteBookmarkMutation,
   useListBookmarksQuery,
+  useListTimelinesQuery,
 } from "metabase/api";
 import { canonicalCollectionId } from "metabase/common/collections/utils";
 import { ConfirmModal } from "metabase/common/components/ConfirmModal";
@@ -26,7 +27,13 @@ import { CollectionPickerModal } from "metabase/common/components/Pickers/Collec
 import { usePageTitle } from "metabase/hooks/use-page-title";
 import { useDispatch, useSelector } from "metabase/redux";
 import { setErrorPage } from "metabase/redux/app";
-import { Outlet, push, useParams, useRouter } from "metabase/router";
+import {
+  Outlet,
+  push,
+  useNavigate,
+  useParams,
+  useRouter,
+} from "metabase/router";
 import { Box } from "metabase/ui";
 import { extractEntityId } from "metabase/urls";
 import * as Urls from "metabase/urls";
@@ -45,17 +52,19 @@ import {
 import { PrintContext } from "../contexts/PrintContext";
 import { ScrollContainerProvider } from "../contexts/ScrollContainerContext";
 import {
+  closeSidebar,
+  openCommentsSidebar,
+  openHistorySidebar,
   resetDocuments,
   setChildTargetId,
   setHasUnsavedChanges,
-  setIsHistorySidebarOpen,
 } from "../documents.slice";
 import { useDocumentEditor } from "../hooks/use-document-editor";
 import { usePrintContextValue } from "../hooks/use-print-context-value";
 import {
-  getIsHistorySidebarOpen,
   getSelectedEmbedIndex,
   getSelectedQuestionId,
+  getSidebarMode,
 } from "../selectors";
 
 import { DocumentArchivedEntityBanner } from "./DocumentArchivedEntityBanner";
@@ -64,6 +73,7 @@ import styles from "./DocumentPage.module.css";
 import { DocumentRevisionHistorySidebar } from "./DocumentRevisionHistorySidebar";
 import { Editor } from "./Editor";
 import { EmbedQuestionSettingsSidebar } from "./EmbedQuestionSettingsSidebar";
+import { EmbedTimelineSidebar } from "./EmbedTimelineSidebar";
 
 // The prefetch queue tracks every card embed's in-flight load, so it doubles
 // as the print-readiness signal: printing waits until nothing is loading.
@@ -100,7 +110,7 @@ export const DocumentPage = () => {
 
   const selectedQuestionId = useSelector(getSelectedQuestionId);
   const selectedEmbedIndex = useSelector(getSelectedEmbedIndex);
-  const isHistorySidebarOpen = useSelector(getIsHistorySidebarOpen);
+  const sidebarMode = useSelector(getSidebarMode);
   const [mainContentEl, setMainContentEl] = useState<HTMLDivElement | null>(
     null,
   );
@@ -146,6 +156,7 @@ export const DocumentPage = () => {
   const { data: bookmarks = [] } = useListBookmarksQuery(undefined, {
     skip: isNewDocument,
   });
+  useListTimelinesQuery({ include: "events" }); // warm the cache for the timeline sidebar
   const [createBookmark] = useCreateBookmarkMutation();
   const [deleteBookmark] = useDeleteBookmarkMutation();
 
@@ -180,6 +191,39 @@ export const DocumentPage = () => {
     dispatch(setChildTargetId(paramsChildTargetId));
   }, [dispatch, paramsChildTargetId]);
 
+  const isCommentsRouteOpen = paramsChildTargetId != null;
+  const wasCommentsRouteOpen = usePrevious(isCommentsRouteOpen);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    // comments opened in URL - sync to Redux sidebar state
+    if (!wasCommentsRouteOpen && isCommentsRouteOpen) {
+      dispatch(openCommentsSidebar());
+      return;
+    }
+
+    // comments closed in URL - sync to Redux sidebar state
+    if (
+      wasCommentsRouteOpen &&
+      !isCommentsRouteOpen &&
+      sidebarMode === "comments"
+    ) {
+      dispatch(closeSidebar());
+      return;
+    }
+
+    // a different sidebar opened - sync to URL by removing the "/comments" path
+    if (isCommentsRouteOpen && sidebarMode !== "comments") {
+      navigate(".", { relative: "route" });
+    }
+  }, [
+    wasCommentsRouteOpen,
+    isCommentsRouteOpen,
+    dispatch,
+    sidebarMode,
+    navigate,
+  ]);
+
   const handleDuplicate = useCallback(() => {
     if (hasUnsavedChanges()) {
       setDuplicateModalMode("leave");
@@ -205,7 +249,7 @@ export const DocumentPage = () => {
   }, [isBookmarked, deleteBookmark, createBookmark, documentId]);
 
   const handleShowHistory = useCallback(() => {
-    dispatch(setIsHistorySidebarOpen(true));
+    dispatch(openHistorySidebar());
   }, [dispatch]);
 
   const focusEditorBody = useCallback(() => {
@@ -276,7 +320,8 @@ export const DocumentPage = () => {
               </ScrollContainerProvider>
             </Box>
 
-            {selectedQuestionId &&
+            {sidebarMode === "viz-settings" &&
+              selectedQuestionId &&
               selectedEmbedIndex !== null &&
               editorInstance && (
                 <Box
@@ -286,6 +331,23 @@ export const DocumentPage = () => {
                   <EmbedQuestionSettingsSidebar
                     cardId={selectedQuestionId}
                     editorInstance={editorInstance}
+                  />
+                </Box>
+              )}
+
+            {sidebarMode === "timeline-events" &&
+              selectedQuestionId &&
+              selectedEmbedIndex !== null &&
+              editorInstance && (
+                <Box
+                  className={styles.sidebar}
+                  data-testid="document-timeline-sidebar"
+                >
+                  <EmbedTimelineSidebar
+                    cardId={selectedQuestionId}
+                    selectedEmbedIndex={selectedEmbedIndex}
+                    editorInstance={editorInstance}
+                    collectionId={documentData?.collection_id ?? null}
                   />
                 </Box>
               )}
@@ -351,7 +413,7 @@ export const DocumentPage = () => {
               />
             )}
 
-            <Outlet />
+            {sidebarMode === "comments" && <Outlet />}
 
             <LeaveRouteConfirmModal
               // `key` remounts this modal when navigating between different documents or to a new document.
@@ -389,14 +451,14 @@ export const DocumentPage = () => {
               onClose={() => setDuplicateModalMode(null)}
             />
           </Box>
-          {isHistorySidebarOpen && documentData && (
+          {sidebarMode === "history" && documentData && (
             <Box
               className={styles.sidebar}
               data-testid="document-history-sidebar"
             >
               <DocumentRevisionHistorySidebar
                 document={documentData}
-                onClose={() => dispatch(setIsHistorySidebarOpen(false))}
+                onClose={() => dispatch(closeSidebar())}
               />
             </Box>
           )}

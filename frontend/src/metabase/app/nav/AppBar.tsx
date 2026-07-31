@@ -12,10 +12,7 @@ import {
   getIsSearchVisible,
 } from "metabase/app/selectors";
 import { useInitialCollectionId } from "metabase/common/collections/hooks";
-import {
-  getCommentSidebarOpen,
-  getSidebarOpen,
-} from "metabase/documents/selectors";
+import { getIsSidebarOpen } from "metabase/documents/selectors";
 import { getMetabotVisible } from "metabase/metabot/state";
 import { AppBar as AppBarView } from "metabase/nav/components/AppBar";
 import type { AppBarProps } from "metabase/nav/components/AppBar/AppBar";
@@ -61,8 +58,7 @@ const mapStateToProps = (state: State, props: RouterProps) => ({
   isNavBarOpen: getIsNavbarOpen(state),
   isNavBarEnabled: getIsNavBarEnabled(state, props),
   isMetabotVisible: getMetabotVisible(state, "omnibot"),
-  isDocumentSidebarOpen: getSidebarOpen(state),
-  isCommentSidebarOpen: getCommentSidebarOpen(state),
+  isDocumentSidebarOpen: getIsSidebarOpen(state),
   isLogoVisible: getIsLogoVisible(state),
   isSearchVisible: getIsSearchVisible(state),
   isEmbeddingIframe: getIsEmbeddingIframe(state),
