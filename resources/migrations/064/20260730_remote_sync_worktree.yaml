@@ -1313,3 +1313,37 @@ databaseChangeLog:
             tableName: transform_transform_tag
             columnNames: entity_id, worktree_id_helper
             constraintName: unique_transform_transform_tag_entity_id_worktree
+
+  - changeSet:
+      id: v64.2026-07-30T10:01:21
+      author: ranquild
+      comment: Drop the single-column name unique on native_query_snippet; superseded by the composite (name, worktree_id_helper) unique below
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |
+              ALTER TABLE "native_query_snippet" DROP CONSTRAINT IF EXISTS "native_query_snippet_name_key";
+        - sql:
+            dbms: mysql,mariadb
+            sql: |
+              ALTER TABLE `native_query_snippet` DROP INDEX `name`;
+        - sql:
+            dbms: h2
+            splitStatements: false
+            sql: |
+              EXECUTE IMMEDIATE COALESCE((SELECT 'ALTER TABLE ' || tc.table_name || ' DROP CONSTRAINT ' || tc.constraint_name FROM information_schema.table_constraints tc WHERE tc.table_name = 'NATIVE_QUERY_SNIPPET' AND tc.constraint_type = 'UNIQUE' AND EXISTS (SELECT 1 FROM information_schema.key_column_usage k WHERE k.constraint_name = tc.constraint_name AND k.table_name = tc.table_name AND k.column_name = 'NAME') AND NOT EXISTS (SELECT 1 FROM information_schema.key_column_usage k2 WHERE k2.constraint_name = tc.constraint_name AND k2.table_name = tc.table_name AND k2.column_name <> 'NAME')), '');
+      rollback:
+        - addUniqueConstraint:
+            tableName: native_query_snippet
+            columnNames: name
+            constraintName: unique_native_query_snippet_name
+
+  - changeSet:
+      id: v64.2026-07-30T10:01:22
+      author: ranquild
+      comment: Per-worktree name uniqueness for native_query_snippet - worktree_id_helper collapses NULL/main-app rows to 0, so names stay globally unique outside worktrees and per-worktree inside them
+      changes:
+        - addUniqueConstraint:
+            tableName: native_query_snippet
+            columnNames: name, worktree_id_helper
+            constraintName: unique_native_query_snippet_name_worktree

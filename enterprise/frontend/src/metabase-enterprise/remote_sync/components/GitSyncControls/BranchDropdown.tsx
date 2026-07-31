@@ -81,6 +81,7 @@ export const BranchDropdown = ({
     try {
       await stashChanges({
         new_branch: branchName,
+        // eslint-disable-next-line metabase/no-literal-metabase-strings -- commit message on the sync remote, only ever set up by admins
         message: t`Created branch ${branchName} from Metabase`,
       }).unwrap();
 

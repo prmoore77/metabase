@@ -25,16 +25,21 @@
 (defenterprise collection-editable?
   "Determines if a remote-synced collection should be editable.
 
-  Takes a collection to check for editability.
+  Takes a collection, or a collection id, to check for editability.
 
   Returns true if the collection is editable, false otherwise. Worktree collections are always editable (a worktree
   is a working copy of its branch); otherwise true when remote-sync-type is :read-write, or when the collection is
   not a remote-synced collection. Always returns true on OSS."
   :feature :none
-  [collection]
-  (or (some? (:worktree_id collection))
-      (= (settings/remote-sync-type) :read-write)
-      (not (collections/remote-synced-collection? collection))))
+  [collection-or-id]
+  (or (= (settings/remote-sync-type) :read-write)
+      (let [collection (if (map? collection-or-id)
+                         collection-or-id
+                         (when collection-or-id
+                           (t2/select-one [:model/Collection :is_remote_synced :worktree_id]
+                                          :id collection-or-id)))]
+        (or (some? (:worktree_id collection))
+            (not (collections/remote-synced-collection? collection))))))
 
 (defenterprise table-editable?
   "Determines if a table's metadata should be editable.
