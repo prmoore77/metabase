@@ -1,9 +1,9 @@
 import { t } from "ttag";
 
+import { useSetting } from "metabase/common/hooks";
 import {
   useIsAskPage,
   useMetabotAgent,
-  useMetabotName,
   useUserMetabotPermissions,
 } from "metabase/metabot/hooks";
 import { ActionIcon, type ActionIconProps, Tooltip } from "metabase/ui";
@@ -23,7 +23,7 @@ export function MetabotAppBarButton({
 }: MetabotAppBarButtonProps) {
   const { hasMetabotAccess } = useUserMetabotPermissions();
   const metabot = useMetabotAgent("omnibot");
-  const metabotName = useMetabotName();
+  const metabotName = useSetting("metabot-name");
   const isAskPage = useIsAskPage();
 
   if (!hasMetabotAccess) {

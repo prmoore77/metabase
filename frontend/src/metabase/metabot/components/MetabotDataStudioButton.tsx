@@ -1,8 +1,8 @@
 import { t } from "ttag";
 
+import { useSetting } from "metabase/common/hooks";
 import {
   useMetabotAgent,
-  useMetabotName,
   useUserMetabotPermissions,
 } from "metabase/metabot/hooks";
 import { useLocation } from "metabase/router";
@@ -17,7 +17,7 @@ import { MetabotIcon } from "./MetabotIcon";
 export const MetabotDataStudioButton = () => {
   const { hasMetabotAccess } = useUserMetabotPermissions();
   const metabot = useMetabotAgent("omnibot");
-  const metabotName = useMetabotName();
+  const metabotName = useSetting("metabot-name");
   const location = useLocation();
 
   if (!hasMetabotAccess) {

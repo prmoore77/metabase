@@ -6,9 +6,8 @@ import { match } from "ts-pattern";
 import { t } from "ttag";
 
 import { useSubmitMetabotFeedbackMutation } from "metabase/api/metabot";
-import { useToast } from "metabase/common/hooks";
+import { useSetting, useToast } from "metabase/common/hooks";
 import { MetabotManagedProviderLimitActions } from "metabase/metabot/components/MetabotManagedProviderLimit";
-import { useMetabotName } from "metabase/metabot/hooks";
 import {
   type MetabotAgentChatMessage,
   type MetabotAgentDataPartMessage,
@@ -451,7 +450,7 @@ const AbortedTurnAlert = ({
   debug: boolean;
   onRetry?: (messageId: string) => void;
 }) => {
-  const metabotName = useMetabotName();
+  const metabotName = useSetting("metabot-name");
   return (
     <AgentTurnAlert
       variant="info"
