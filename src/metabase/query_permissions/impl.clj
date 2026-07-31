@@ -118,13 +118,8 @@
   ([query                 :- :map ; this works on either legacy or MBQL 5 but also on inner queries or other nested maps (it calls itself recursively)
     parent-source-card-id :- [:maybe ::lib.schema.id/card]
     in-sandbox?           :- :any]
-   (if (:lib/type query)
-     ;; convert MBQL 5 to legacy
-     ;;
-     ;; legacy usage -- don't do things like this going forward
-     #_{:clj-kondo/ignore [:discouraged-var]}
-     (recur (lib/->legacy-MBQL query) parent-source-card-id in-sandbox?)
-     ;; already legacy MBQL
+   ;; legacy usage -- don't do things like this going forward
+   (let [query #_{:clj-kondo/ignore [:discouraged-var]} (lib/->legacy-MBQL query)]
      (apply merge-with merge-source-ids
             (match/match-many query
               (:and m {:qp/stage-is-from-source-card (id :guard identity)})
@@ -272,15 +267,13 @@
   "Returns a map representing the permissions required to run `query`. The map has the optional keys
   :paths (containing legacy permission paths), :card-ids, :perms/view-data, and :perms/create-queries."
   [query & {:as perms-opts}]
-  (if (empty? query)
-    {}
-    (let [query-type (lib/normalized-query-type query)]
-      (case query-type
-        :native     (native-query-perms query)
-        :query      (legacy-mbql-required-perms query perms-opts)
-        :mbql/query (mbql5-required-perms query perms-opts)
-        (throw (ex-info (tru "Invalid query type: {0}" query-type)
-                        {:query query}))))))
+  (let [query-type (lib/normalized-query-type query)]
+    (case query-type
+      :native     (native-query-perms query)
+      :query      (legacy-mbql-required-perms query perms-opts)
+      :mbql/query (mbql5-required-perms query perms-opts)
+      (throw (ex-info (tru "Invalid query type: {0}" query-type)
+                      {:query query})))))
 
 (defn- has-perm-for-db?
   "Checks that the current user has at least `required-perm` for the entire DB specified by `db-id`."

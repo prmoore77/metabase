@@ -16,19 +16,26 @@
     "metabase.lib"
     "metabase.lib_be"
     "metabase.query_processor"
+    "metabase_enterprise.advanced_permissions.query_processor"
+    "metabase_enterprise.audit_app.query_processor"
+    "metabase_enterprise.sandbox.query_processor"
+    "metabase_enterprise.impersonation.middleware"
     "metabase.driver"
     ;; these are allowed as a kind of "ratchet"; we'd like to remove access but
     ;; our main priority is preventing access from spreading
-    "metabase.util.malli.registry" ; which functions?
     "metabase.models.interface$elide_data"
-    "metabase_enterprise.impersonation.middleware" ; apply-impersonation-postprocessing
+    "metabase.util$pprint_to_str"
     })
 
 (defn- relevant-frame [^StackTraceElement frame]
   (let [class-name (.getClassName frame)]
     (when (and (str/starts-with? class-name "metabase")
+               ;; malli stuff gets a pass because a lot of it is replacements
+               (not (str/starts-with? class-name "metabase.util.malli"))
                ;; m.u.performance functions should be treated like clojure.core
                (not (str/starts-with? class-name "metabase.util.performance"))
+               ;; pretend pattern matching is part of Clojure (it should be!)
+               (not (str/starts-with? class-name "metabase.util.match.impl"))
                (not (str/starts-with? class-name "metabase.lib_be.locked_query_map")))
       class-name)))
 
@@ -36,7 +43,7 @@
   (when-let [mb-class-name (some relevant-frame
                                  (.getStackTrace (Thread/currentThread)))]
     (or (some (partial str/starts-with? mb-class-name) allowed-class-name-prefixes)
-        (re-find #"test" mb-class-name)
+        (str/includes? mb-class-name "test")
         (throw (ex-info "No raw MBQL manipulation outside of Lib or the QP!"
                         {:disallowed-class-name mb-class-name})))))
 

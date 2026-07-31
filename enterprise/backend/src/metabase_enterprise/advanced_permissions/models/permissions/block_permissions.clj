@@ -1,6 +1,7 @@
 (ns metabase-enterprise.advanced-permissions.models.permissions.block-permissions
   (:require
    [metabase.api.common :as api]
+   [metabase.lib.database :as lib.database]
    [metabase.permissions.core :as perms]
    [metabase.premium-features.core :refer [defenterprise]]
    [metabase.query-permissions.core :as query-perms]
@@ -24,8 +25,9 @@
   ;; run this even when the feature is not enabled - throwing here is better than silently ignoring the configured
   ;; block.
   :feature :none
-  [{database-id :database :as query}]
-  (let [{:keys [table-ids]} (query-perms/query->source-ids query)
+  [query]
+  (let [database-id (lib.database/database-id query)
+        {:keys [table-ids]} (query-perms/query->source-ids query)
         table-permissions   (map (partial perms/table-permission-for-user api/*current-user-id*
                                           :perms/view-data database-id)
                                  table-ids)]
